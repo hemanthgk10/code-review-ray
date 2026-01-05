@@ -1,0 +1,100 @@
+# RayService CRD for Production Deployment
+# This uses KubeRay operator for production-grade Ray Serve deployment
+# See README.md for prerequisites and installation instructions
+
+apiVersion: ray.io/v1alpha1
+kind: RayService
+metadata:
+  name: llm-service
+  namespace: default
+spec:
+  # Serve configuration
+  serveConfigV2: |
+    proxy_location: EveryNode
+    
+    http_options:
+      host: 0.0.0.0
+      port: 8000
+      request_timeout_s: 300
+    
+    logging_config:
+      encoding: TEXT
+      log_level: INFO
+      enable_access_log: true
+    
+    applications:
+    - name: default
+      route_prefix: /
+      import_path: src.serve_llm:app
+      runtime_env:
+        env_vars:
+          MODEL_NAME: "Qwen/Qwen2.5-Coder-3B-Instruct"
+          MAX_MODEL_LEN: "8192"
+  
+  # Ray cluster configuration
+  rayClusterConfig:
+    # Head node configuration
+    headGroupSpec:
+      serviceType: ClusterIP
+      rayStartParams:
+        dashboard-host: '0.0.0.0'
+      template:
+        spec:
+          containers:
+          - name: ray-head
+            image: llm-service:latest
+            imagePullPolicy: IfNotPresent
+            ports:
+            - containerPort: 8000
+              name: serve
+            - containerPort: 8265
+              name: dashboard
+            - containerPort: 10001
+              name: client
+            env:
+            - name: MODEL_NAME
+              value: "Qwen/Qwen2.5-Coder-3B-Instruct"
+            - name: MAX_MODEL_LEN
+              value: "8192"
+            resources:
+              requests:
+                cpu: "2"
+                memory: "4Gi"
+              limits:
+                cpu: "4"
+                memory: "8Gi"
+    
+    # Worker node configuration
+    workerGroupSpecs:
+    - replicas: 1
+      minReplicas: 1
+      maxReplicas: 3
+      groupName: worker-group
+      rayStartParams: {}
+      template:
+        spec:
+          containers:
+          - name: ray-worker
+            image: llm-service:latest
+            imagePullPolicy: IfNotPresent
+            env:
+            - name: MODEL_NAME
+              value: "Qwen/Qwen2.5-Coder-3B-Instruct"
+            - name: MAX_MODEL_LEN
+              value: "8192"
+            resources:
+              requests:
+                cpu: "4"  # Increased for CPU-based inference
+                memory: "8Gi"
+                # For GPU usage, uncomment and adjust:
+                # nvidia.com/gpu: "1"
+              limits:
+                cpu: "8"  # Increased for CPU-based inference
+                memory: "16Gi"
+                # For GPU usage, uncomment and adjust:
+                # nvidia.com/gpu: "1"
+  
+  # Service configuration
+  service:
+    annotations: {}
+

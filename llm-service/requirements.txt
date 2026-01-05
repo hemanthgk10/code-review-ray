@@ -1,0 +1,6 @@
+# Ray Serve with LLM support
+ray[serve,llm]>=2.49.0
+
+# Optional: For testing the service
+# openai>=1.0.0
+

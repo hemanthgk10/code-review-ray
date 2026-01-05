@@ -1,0 +1,52 @@
+# Ray Serve Configuration File
+# This file defines the production deployment configuration for the LLM service.
+# It makes deployments version-controlled, reproducible, and CI/CD friendly.
+#
+# Generate initial config: serve build src.serve_llm:app -o serve_config.yaml
+# Deploy: serve deploy serve_config.yaml
+
+proxy_location: EveryNode
+
+http_options:
+  host: 0.0.0.0  # Required for Kubernetes to expose service externally
+  port: 8000
+  request_timeout_s: 300  # 5 minutes for LLM inference
+
+logging_config:
+  encoding: TEXT
+  log_level: INFO
+  enable_access_log: true
+
+applications:
+- name: default
+  route_prefix: /
+  import_path: src.serve_llm:app
+  runtime_env:
+    # Python dependencies are installed in the Docker image
+    # Environment variables are set via Kubernetes ConfigMap/Secret
+    env_vars:
+      # These will be overridden by Kubernetes environment variables
+      MODEL_NAME: "Qwen/Qwen2.5-Coder-3B-Instruct"
+      MAX_MODEL_LEN: "8192"
+  
+  # Ray Serve deployment overrides (NOT Kubernetes deployments!)
+  # 
+  # - Kubernetes replicas (in deployment.yaml) = number of pods
+  # - Ray Serve num_replicas (here) = number of Ray Serve replicas INSIDE the container
+  #
+  # Example:
+  # - deployment.yaml: replicas: 1 → Creates 1 Kubernetes pod
+  # - serve_config.yaml: num_replicas: 2 → Creates 2 Ray Serve replicas inside that pod
+  # Result: 1 pod with 2 Ray Serve replicas handling requests
+  #
+  # Note: For build_openai_app(), Ray Serve manages the internal deployments
+  # automatically, so this section is typically not needed unless you have
+  # custom deployments in your application code.
+  #
+  # Example (if you had custom deployments):
+  # deployments:
+  #   - name: my_custom_deployment
+  #     num_replicas: 2  # ← 2 Ray Serve replicas, NOT 2 Kubernetes pods!
+  #     user_config:
+  #       some_setting: value
+
